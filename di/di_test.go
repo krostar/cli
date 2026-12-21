@@ -1,6 +1,7 @@
 package clidi
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -65,6 +66,17 @@ func Test_DI(t *testing.T) {
 		InitializeContainer(ctx)
 
 		err := Invoke(ctx, func(fooA) {})
-		test.Assert(t, err != nil && strings.Contains(err.Error(), "invoker error"))
+		test.Assert(t, err != nil && strings.Contains(err.Error(), "missing type"), "got %v", err)
+	})
+
+	t.Run("provider failure is returned as is", func(t *testing.T) {
+		errFoo := errors.New("foo failed")
+		ctx := cli.NewContextWithMetadata(t.Context())
+
+		InitializeContainer(ctx)
+		AddProvider(ctx, func() (fooA, error) { return nil, errFoo })
+
+		err := Invoke(ctx, func(fooA) {})
+		test.Assert(t, errors.Is(err, errFoo), "got %v", err)
 	})
 }

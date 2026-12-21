@@ -56,11 +56,11 @@ func Invoke(ctx context.Context, f any, opts ...dig.InvokeOption) error {
 	}
 
 	if errs, _ := cli.GetMetadataFromContext(ctx, contextKeyDIProvideErrors).([]error); len(errs) > 0 { //nolint:revive,errcheck // unchecked-type-assertion: we know this type for sure
-		return fmt.Errorf("provider error: %v", errors.Join(errs...))
+		return fmt.Errorf("provider error: %w", errors.Join(errs...))
 	}
 
 	if err := container.Invoke(f, opts...); err != nil {
-		return fmt.Errorf("invoker error: %v", dig.RootCause(err))
+		return dig.RootCause(err)
 	}
 
 	return nil
