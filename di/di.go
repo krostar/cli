@@ -39,7 +39,11 @@ func AddProvider(ctx context.Context, f any, opts ...dig.ProvideOption) {
 	}
 
 	if err := container.Provide(f, opts...); err != nil {
-		errs, _ := cli.GetMetadataFromContext(ctx, contextKeyDIProvideErrors).([]error) //nolint:revive,errcheck // unchecked-type-assertion: we know this type for sure
+		var errs []error
+		if previous, ok := cli.GetMetadataFromContext(ctx, contextKeyDIProvideErrors).([]error); ok {
+			errs = previous
+		}
+
 		cli.SetMetadataInContext(ctx, contextKeyDIProvideErrors, append(errs, err))
 	}
 }
@@ -55,7 +59,7 @@ func Invoke(ctx context.Context, f any, opts ...dig.InvokeOption) error {
 		return errors.New("container is unset in the context")
 	}
 
-	if errs, _ := cli.GetMetadataFromContext(ctx, contextKeyDIProvideErrors).([]error); len(errs) > 0 { //nolint:revive,errcheck // unchecked-type-assertion: we know this type for sure
+	if errs, ok := cli.GetMetadataFromContext(ctx, contextKeyDIProvideErrors).([]error); ok && len(errs) > 0 {
 		return fmt.Errorf("provider error: %w", errors.Join(errs...))
 	}
 
