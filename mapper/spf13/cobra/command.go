@@ -98,8 +98,7 @@ func cobraHandlerFromCLIHandler(ctx context.Context, cmd cli.Command) func(*cobr
 
 		err := cmd.Execute(ctx, args, dashedArgs)
 
-		var showHelpErr cli.ShowHelpError
-		if errors.As(err, &showHelpErr) {
+		if showHelpErr, ok := errors.AsType[cli.ShowHelpError](err); ok {
 			if showHelpErr.ShowHelp() {
 				err = errors.Join(err, c.Usage())
 			}

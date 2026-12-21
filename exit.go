@@ -26,8 +26,7 @@ func Exit(ctx context.Context, err error, options ...ExitOption) {
 	)
 
 	if err != nil {
-		var errWithStatus ExitStatusError
-		if errors.As(err, &errWithStatus) {
+		if errWithStatus, ok := errors.AsType[ExitStatusError](err); ok {
 			status = errWithStatus.ExitStatus()
 		} else {
 			status = 255

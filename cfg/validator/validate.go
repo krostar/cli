@@ -32,7 +32,7 @@ func recursivelyValidate(v reflect.Value, path string) error {
 			return nil
 		}
 
-		if vv, ok := v.Interface().(validator); ok {
+		if vv, ok := reflect.TypeAssert[validator](v); ok {
 			return wrapErr(vv.Validate())
 		}
 
@@ -40,7 +40,7 @@ func recursivelyValidate(v reflect.Value, path string) error {
 
 	case reflect.Struct:
 		if v.CanAddr() {
-			if vv, ok := v.Addr().Interface().(validator); ok {
+			if vv, ok := reflect.TypeAssert[validator](v.Addr()); ok {
 				return wrapErr(vv.Validate())
 			}
 		}

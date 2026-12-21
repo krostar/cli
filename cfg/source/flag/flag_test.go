@@ -88,7 +88,7 @@ func Test_Source(t *testing.T) {
 				A *string
 				B int
 			}{
-				A: ptrTo("str"),
+				A: new("str"),
 			},
 		}))
 	})
@@ -313,5 +313,3 @@ func Test_reflectSetValue(t *testing.T) {
 		})
 	}
 }
-
-func ptrTo[T any](v T) *T { return &v }

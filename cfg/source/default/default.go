@@ -33,7 +33,7 @@ func recursivelySetDefault(v reflect.Value) bool {
 		}
 
 		anySet := recursivelySetDefault(tmpV.Elem())
-		if setter, ok := tmpV.Interface().(defaultSetter); ok {
+		if setter, ok := reflect.TypeAssert[defaultSetter](tmpV); ok {
 			setter.SetDefault()
 
 			anySet = true
@@ -64,7 +64,7 @@ func recursivelySetDefault(v reflect.Value) bool {
 			}
 
 			if field.Kind() == reflect.Struct && field.CanAddr() {
-				if setter, ok := field.Addr().Interface().(defaultSetter); ok {
+				if setter, ok := reflect.TypeAssert[defaultSetter](field.Addr()); ok {
 					setter.SetDefault()
 
 					anySet = true
