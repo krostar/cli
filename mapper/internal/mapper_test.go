@@ -7,9 +7,18 @@ import (
 
 	"github.com/krostar/test"
 	"github.com/krostar/test/check"
+	"github.com/krostar/test/double"
 
 	"github.com/krostar/cli"
 )
+
+func Test_TestWriter(t *testing.T) {
+	spiedT := double.NewSpy(double.NewFake())
+
+	n, err := TestWriter(spiedT).Write([]byte("hello"))
+	test.Assert(t, err == nil && n == 5)
+	spiedT.ExpectLogsToContain(t, "[CLI]: hello")
+}
 
 func Test_Context(t *testing.T) {
 	t.Run("implemented", func(t *testing.T) {

@@ -1,10 +1,9 @@
+// Package mapper provides what is common to all cli mappers: safe accessors to
+// the optional interfaces a cli.Command can implement.
 package mapper
 
 import (
-	"bufio"
 	"context"
-	"errors"
-	"io"
 	"strings"
 
 	"github.com/krostar/cli"
@@ -25,16 +24,11 @@ func Context(cmd cli.Command, ctx context.Context) context.Context { //nolint:re
 // ShortDescription checks whenever command implements interface, with safe default value.
 // If the provided `cmd` implements the `cli.CommandDescription` interface,
 // its `Description` method is called, and the first line of the description
-// is returned as the short description. If an error occurs while reading the
-// first line, or if the command does not implement the interface, the full
-// description (or an empty string) is returned.
+// is returned as the short description.
+// Otherwise, an empty string is returned.
 func ShortDescription(cmd cli.Command) string {
-	description := Description(cmd)
-	if firstLine, err := bufio.NewReader(strings.NewReader(description)).ReadString('\n'); err == nil || errors.Is(err, io.EOF) {
-		return strings.TrimSuffix(firstLine, "\n")
-	}
-
-	return description
+	firstLine, _, _ := strings.Cut(Description(cmd), "\n")
+	return strings.TrimSuffix(firstLine, "\r")
 }
 
 // Description checks whenever command implements interface, with safe default value.

@@ -34,7 +34,7 @@ func Test_Execute(t *testing.T) {
 
 		err := Execute(t.Context(), nil, c, ForTest(t))
 		test.Require(t, err != nil && errors.Is(err, anError), "%v", err)
-		test.Assert(t, strings.Contains(err.Error(), "unable not build cobra command from cli"))
+		test.Assert(t, strings.Contains(err.Error(), "unable to build cobra command from cli"))
 	})
 
 	t.Run("implementation checks", func(t *testing.T) {

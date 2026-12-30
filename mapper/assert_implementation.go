@@ -1,3 +1,5 @@
+// Package mapper provides a test suite any cli mapper has to pass,
+// which describes how a cli.CLI is expected to be executed.
 package mapper
 
 import (
