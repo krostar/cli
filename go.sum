@@ -9,6 +9,8 @@ github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2
 github.com/inconshreveable/mousetrap v1.1.0/go.mod h1:vpF70FUmC8bwa3OWnCshd2FqLfsEA9PFc4w1p2J65bw=
 github.com/krostar/test v1.4.0 h1:/l4HXhQGtTirNmZpo/Hd6OGPS5TP/6y+tEQzA5nAMCk=
 github.com/krostar/test v1.4.0/go.mod h1:euw3HdvQ2mtAI1S8GqZU4PU7tL8m967eVV56VcRvGtc=
+github.com/krostar/test v1.5.0 h1:jsyKqFQbMT5m2TrqKG3rjN8UAxjgR5Dhdt8Jz51rO1A=
+github.com/krostar/test v1.5.0/go.mod h1:Ae3p1YJDStP/C/ikTBDu1T38a2G8hpPp2XhRZOvyJ70=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/russross/blackfriday/v2 v2.1.0/go.mod h1:+Rmxgy9KzJVeS9/2gXHxylqXiyQDYRxCVz55jmeOWTM=
