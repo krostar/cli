@@ -68,6 +68,21 @@ func Test_NewContextCancelableBySignal(t *testing.T) {
 		test.Assert(t, errors.Is(ctx.Err(), context.Canceled))
 	})
 
+	t.Run("cancel func can be called multiple times", func(t *testing.T) {
+		ctx, cancel := NewContextCancelableBySignal(syscall.SIGUSR1)
+		cancel()
+		cancel()
+		test.Assert(t, errors.Is(ctx.Err(), context.Canceled))
+	})
+
+	t.Run("context has a metadata store", func(t *testing.T) {
+		ctx, cancel := NewContextCancelableBySignal(syscall.SIGUSR1)
+		defer cancel()
+
+		SetMetadataInContext(ctx, "key", "value")
+		test.Assert(t, GetMetadataFromContext(ctx, "key") == "value")
+	})
+
 	t.Run("sending provided signal cancels the context", func(t *testing.T) {
 		ctx, cancel := NewContextCancelableBySignal(syscall.SIGUSR1)
 		defer cancel()

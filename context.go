@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/signal"
+	"slices"
 )
 
 type (
@@ -22,7 +23,7 @@ const (
 )
 
 // NewCommandContext is called for each command to create a dedicated context.
-// Warning: This does not make sens to use outside of cli mapper.
+// Warning: This does not make sense to use outside of a cli mapper.
 func NewCommandContext(ctx context.Context) context.Context {
 	return context.WithValue(ctx, ctxKeyCommand, new(ctxCommand))
 }
@@ -51,7 +52,7 @@ func SetInitializedFlagsInContext(ctx context.Context, localFlags, persistentFla
 // no flags are found.
 // Warning: This function is exposed for sourcing flag values in configuration loader, you should not use it directly.
 func GetInitializedFlagsFromContext(ctx context.Context) ([]Flag, []Flag) {
-	if cmd, ok := ctx.Value(ctxKeyCommand).(*ctxCommand); ok {
+	if cmd := getCommandFromContext(ctx); cmd != nil {
 		return cmd.localFlags, cmd.persistentFlags
 	}
 
@@ -61,7 +62,10 @@ func GetInitializedFlagsFromContext(ctx context.Context) ([]Flag, []Flag) {
 // NewContextWithMetadata creates a new context that includes a metadata
 // store. This store can be used to pass arbitrary data between different
 // parts of the CLI application. This function should be called at the
-// beginning of the CLI application's execution.
+// beginning of the CLI application's execution: without it, setting metadata
+// does nothing, and getting metadata returns nil.
+//
+// The store is not safe for concurrent use.
 func NewContextWithMetadata(ctx context.Context) context.Context {
 	return context.WithValue(ctx, ctxKeyMetadata, make(ctxMetadata))
 }
@@ -69,6 +73,7 @@ func NewContextWithMetadata(ctx context.Context) context.Context {
 // SetMetadataInContext associates a key-value pair in the global CLI
 // metadata store. This allows for storing and retrieving data that needs
 // to be accessible across the entire CLI application.
+// It does nothing if the context has no metadata store (see NewContextWithMetadata).
 func SetMetadataInContext(ctx context.Context, key, value any) {
 	if meta, ok := ctx.Value(ctxKeyMetadata).(ctxMetadata); ok {
 		meta[key] = value
@@ -76,7 +81,8 @@ func SetMetadataInContext(ctx context.Context, key, value any) {
 }
 
 // GetMetadataFromContext retrieves a value from the global CLI metadata
-// store based on the provided key. Returns nil if the key is not found.
+// store based on the provided key. Returns nil if the key is not found,
+// or if the context has no metadata store (see NewContextWithMetadata).
 func GetMetadataFromContext(ctx context.Context, key any) any {
 	if meta, ok := ctx.Value(ctxKeyMetadata).(ctxMetadata); ok {
 		return meta[key]
@@ -85,29 +91,18 @@ func GetMetadataFromContext(ctx context.Context, key any) any {
 	return nil
 }
 
-// NewContextCancelableBySignal creates a new context that is automatically
-// canceled when any of the provided signals are received. This is useful
-// for gracefully shutting down the CLI application on interrupt signals
-// (e.g., Ctrl+C).
+// NewContextCancelableBySignal creates a new context, with a metadata store
+// (see NewContextWithMetadata), that is automatically canceled when any of
+// the provided signals is received. This is useful for gracefully shutting
+// down the CLI application on interrupt signals (e.g., Ctrl+C).
+//
+// The returned function cancels the context and stops catching the signals,
+// which restores their default behavior: receiving one of them afterward is
+// handled as if this function had never been called. It can be called
+// multiple times.
 func NewContextCancelableBySignal(sig os.Signal, sigs ...os.Signal) (context.Context, func()) {
-	signals := append([]os.Signal{sig}, sigs...)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	ctx = NewContextWithMetadata(ctx)
-
-	signalChan := make(chan os.Signal, 1)
-	clean := func() {
-		signal.Ignore(signals...)
-		close(signalChan)
-	}
-
-	// catch some stop signals, and cancel the context if caught
-	signal.Notify(signalChan, signals...)
-
-	go func() {
-		<-signalChan // block until a signal is received
-		cancel()
-	}()
-
-	return ctx, clean
+	return signal.NotifyContext(
+		NewContextWithMetadata(context.Background()),
+		slices.Concat([]os.Signal{sig}, sigs)...,
+	)
 }
