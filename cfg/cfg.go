@@ -6,6 +6,7 @@ package clicfg
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/krostar/cli"
 )
@@ -20,6 +21,7 @@ type SourceFunc[T any] func(ctx context.Context, cfg *T) error
 
 // Apply applies the provided sources in order to a newly allocated config and writes the result
 // to dest. Sources are applied left to right; later ones override values set by earlier ones.
+// If a source fails, the following ones are not applied and dest is left untouched.
 //
 // Example:
 //
@@ -27,14 +29,12 @@ type SourceFunc[T any] func(ctx context.Context, cfg *T) error
 //	    sourcedefault.Source[Config](),                 // 1. Default values (lowest priority)
 //	    sourcefile.Source(getFilePath, decoder, true),  // 2. Config from file
 //	    sourceenv.Source[Config]("APP"),                // 3. Environment variables
-//	    sourceflag.Source[Config](cmd),                 // 4. Command-line flags (highest priority)
+//	    sourceflag.Source(&cmd.config),                 // 4. Command-line flags (highest priority)
 //	)
 func Apply[T any](ctx context.Context, dest *T, source SourceFunc[T], sources ...SourceFunc[T]) error {
-	sources = append([]SourceFunc[T]{source}, sources...)
-
 	cfg := new(T)
 
-	for i, source := range sources {
+	for i, source := range slices.Concat([]SourceFunc[T]{source}, sources) {
 		if err := source(ctx, cfg); err != nil {
 			return fmt.Errorf("unable to apply config source[%d]: %w", i, err)
 		}

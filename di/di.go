@@ -1,3 +1,8 @@
+// Package clidi provides dependency injection to commands, through a go.uber.org/dig
+// container stored in the metadata of the context.
+//
+// The container is typically initialized and filled with providers in persistent hooks
+// (cli.PersistentHook), and used by commands with Invoke.
 package clidi
 
 import (
@@ -25,6 +30,8 @@ type (
 )
 
 // InitializeContainer creates the DI container and sets it in the context.
+// The context must have a metadata store (see cli.NewContextWithMetadata),
+// otherwise the container is not stored and Invoke fails.
 func InitializeContainer(ctx context.Context, opts ...dig.Option) {
 	cli.SetMetadataInContext(ctx, contextKeyDIContainer, dig.New(opts...))
 }
@@ -32,6 +39,7 @@ func InitializeContainer(ctx context.Context, opts ...dig.Option) {
 // AddProvider adds a constructor function (f) to the dig.Container stored in
 // the context. Any errors encountered during provider registration are
 // collected and can be retrieved later using Invoke.
+// It does nothing if the container is not initialized (see InitializeContainer).
 func AddProvider(ctx context.Context, f any, opts ...dig.ProvideOption) {
 	container, exists := cli.GetMetadataFromContext(ctx, contextKeyDIContainer).(*dig.Container)
 	if !exists {
