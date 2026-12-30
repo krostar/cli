@@ -10,6 +10,9 @@ The `cli` package provides a framework-agnostic way to define command-line inter
 Its primary goal is to decouple your application's CLI logic from specific CLI frameworks like `spf13/cobra` or `urfave/cli`.
 This allows for easier testing, greater flexibility, and the ability to switch between underlying CLI frameworks without significant code changes.
 
+A mapper is what translates a `cli.CLI` to a framework: the one for `spf13/cobra` is provided (`mapper/spf13/cobra`),
+and the `mapper` package contains the test suite any other mapper has to pass.
+
 ## Motivation
 
 Existing CLI frameworks, while powerful, often lead to tight coupling.
@@ -104,6 +107,13 @@ func (c *flagCommand) Execute(ctx context.Context, args []string, dashedArgs []s
 }
 ```
 
+Flags returned by `PersistentFlags()` are also available to all subcommands.
+Flags of any type can be created with `cli.NewFlag` and `cli.NewFlagValuer`:
+
+```go
+cli.NewFlag("timeout", "", cli.NewStringerFlagValuer(&c.timeout, time.ParseDuration), "Request timeout")
+```
+
 ### Hooks
 
 ```go
@@ -121,10 +131,34 @@ func (c hookedCommand) Hook() *cli.Hook {
             return nil
         },
         AfterCommandExecution: func(ctx context.Context) error {
-            // Code to run after Execute.
+            // Code to run after Execute, whether it failed or not.
             return nil
         },
     }
+}
+```
+
+Hooks returned by `PersistentHook()` are also executed for all subcommands: before hooks are called from the root
+command down to the executed one, after hooks the other way around.
+
+### Errors and exit status
+
+`cli.Exit` writes the error returned by the command (if any) to the standard error stream, and exits with status 255.
+Errors can be wrapped to change this behavior:
+
+```go
+func (myCommand) Execute(ctx context.Context, args []string, dashedArgs []string) error {
+    if len(args) == 0 {
+        // also displays the help of the command
+        return cli.NewErrorWithHelp(errors.New("at least one argument is required"))
+    }
+
+    if err := doSomething(ctx, args); err != nil {
+        // exits with status 3
+        return cli.NewErrorWithExitStatus(err, 3)
+    }
+
+    return nil
 }
 ```
 
@@ -139,6 +173,9 @@ func main() {
     cli.Exit(ctx, err)
 }
 ```
+
+The returned context also carries the metadata store (see `cli.NewContextWithMetadata`) some features rely on,
+like dependency injection or the customization of the exit logger.
 
 ## Configuration Management
 
@@ -157,12 +194,16 @@ The following sources are supported out of the box:
 
 ```go
 import (
+    "io"
+
+    "github.com/goccy/go-yaml"
+
     "github.com/krostar/cli"
     clicfg "github.com/krostar/cli/cfg"
-    "github.com/krostar/cli/cfg/source/default"
-    "github.com/krostar/cli/cfg/source/env"
-    "github.com/krostar/cli/cfg/source/file"
-    "github.com/krostar/cli/cfg/source/flag"
+    sourcedefault "github.com/krostar/cli/cfg/source/default"
+    sourceenv "github.com/krostar/cli/cfg/source/env"
+    sourcefile "github.com/krostar/cli/cfg/source/file"
+    sourceflag "github.com/krostar/cli/cfg/source/flag"
 )
 
 // Config structure with environment variable mappings
@@ -204,12 +245,61 @@ func (cmd *MyCommand) Hook() *cli.Hook {
         BeforeCommandExecution: clicfg.BeforeCommandExecutionHook(
             &cmd.config,
             // Sources are applied in order, with later sources taking precedence
-            sourcedefault.Source[Config](),                              // 1. Defaults
-            sourcefile.Source(getConfigFilePath, yamlUnmarshaler, true), // 2. Config file
-            sourceenv.Source[Config]("APP"),                             // 3. Environment variables
-            sourceflag.Source[Config](cmd),                              // 4. Command-line flags
+            sourcedefault.Source[Config](),                               // 1. Defaults
+            sourcefile.Source(cmd.configFilePath, unmarshalYAML, true),   // 2. Config file (if it exists)
+            sourceenv.Source[Config]("APP"),                              // 3. Environment variables
+            sourceflag.Source(&cmd.config),                               // 4. Command-line flags
         ),
     }
+}
+```
+
+Environment variable names are derived from the prefix and the field names (`APP_SERVER_PORT`, `APP_LOGLEVEL`, ...);
+the `env` tag adds names to look up first, as they are written.
+See the documentation of each source for details.
+
+## Dependency Injection
+
+The `di` package stores a [dig](https://github.com/uber-go/dig) container in the metadata of the context,
+which lets commands declare what they provide, and what they need:
+
+```go
+func (rootCommand) PersistentHook() *cli.PersistentHook {
+    return &cli.PersistentHook{
+        BeforeFlagsDefinition: func(ctx context.Context) error {
+            clidi.InitializeContainer(ctx)
+            clidi.AddProvider(ctx, func() *slog.Logger { return slog.Default() })
+            return nil
+        },
+    }
+}
+
+func (subCommand) Execute(ctx context.Context, args []string, dashedArgs []string) error {
+    return clidi.Invoke(ctx, func(logger *slog.Logger) {
+        logger.InfoContext(ctx, "hello")
+    })
+}
+```
+
+The context must have a metadata store: use `cli.NewContextCancelableBySignal` or `cli.NewContextWithMetadata`.
+
+## Testing
+
+Commands are regular types: their `Execute` method can be called directly from tests, without any framework.
+
+To test a whole CLI, the `double` package provides fakes of commands (`double.NewFake`), and a spy that records
+how commands are used (`double.SpyCLI`); the option `spf13cobra.ForTest(t)` redirects the output of the CLI to the test log:
+
+```go
+func Test_CLI(t *testing.T) {
+    spy, spied := double.SpyCLI(cli.New(myCommand{}).AddCommand("sub", subCommand{}))
+
+    err := spf13cobra.Execute(t.Context(), []string{"app", "sub", "arg"}, spied, spf13cobra.ForTest(t))
+    if err != nil {
+        t.Fatal(err)
+    }
+
+    spy.AssertCommandMethodCalled(t, []string{"app", "sub"}, "Execute", true)
 }
 ```
 
