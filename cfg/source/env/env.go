@@ -1,3 +1,4 @@
+// Package sourceenv provides a configuration source that reads a config from environment variables.
 package sourceenv
 
 import (
@@ -6,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -14,9 +16,22 @@ import (
 
 // Source returns a SourceFunc that updates a config from environment variables.
 // It uses reflection to traverse the config struct and sets fields based on environment variables.
-// The environment variable names are derived from the struct field names, converted to uppercase and
-// with nested fields separated by underscores. A struct field can specify additional environment
-// variable names using the `env` tag, comma separated.
+//
+// The environment variable names are derived from the struct field names, converted to uppercase,
+// with nested fields separated by underscores, and prefixed with envPrefix: with the prefix "APP",
+// the field Server.Port is set from APP_SERVER_PORT. Names are sanitized with SanitizeName.
+//
+// The `env` struct tag customizes this behavior:
+//   - `env:"A,B"` adds environment variable names to look up, comma separated. They are used as
+//     they are (without prefix), and have priority over the derived name.
+//   - `env:"-"` ignores the field.
+//   - `env:"^"` on an embedded struct uses the names of the parent for its fields, instead of
+//     nesting them under the name of the embedded type.
+//
+// Booleans, strings, integers, floats, complex numbers, and pointers to them are handled;
+// finding a variable for a field of another type is an error. Unexported fields are ignored.
+// An empty environment variable is handled as if it was not set, and a nil pointer is only
+// allocated when a variable is found for it.
 func Source[T any](envPrefix string) clicfg.SourceFunc[T] {
 	return func(_ context.Context, cfg *T) error {
 		_, err := recursivelyWalkThroughReflectValue(os.LookupEnv, reflect.ValueOf(cfg).Elem(), envPrefix, nil)
@@ -63,17 +78,17 @@ func recursivelyWalkThroughReflectValue(lookupEnv func(string) (string, bool), v
 			tfield := t.Field(i)
 			tag := tfield.Tag.Get("env")
 
-			embededStruct := tfield.Anonymous && tfield.Type.Kind() == reflect.Struct
+			embeddedStruct := tfield.Anonymous && tfield.Type.Kind() == reflect.Struct
 			unexported := tfield.PkgPath != ""
 			skipped := tag == "-"
 
 			// skip unexported fields that are not embedded structs, and fields with `env:"-"`
-			if skipped || (unexported && !embededStruct) {
+			if skipped || (unexported && !embeddedStruct) {
 				continue
 			}
 
 			newEnvPrefix := envPrefix + "_" + strings.ToUpper(tfield.Name)
-			if embededStruct && tag == "^" {
+			if embeddedStruct && tag == "^" {
 				newEnvPrefix = envPrefix
 			}
 
@@ -89,105 +104,79 @@ func recursivelyWalkThroughReflectValue(lookupEnv func(string) (string, bool), v
 		return atLeastOneFound, errors.Join(errs...)
 
 	default: // for primitive types, try to find the corresponding environment variable
-		var rawEnv string
+		var envName, rawEnv string
 
-		for _, envToLookup := range append(additionalEnvsToLookup, envPrefix) {
+		for _, envToLookup := range slices.Concat(additionalEnvsToLookup, []string{envPrefix}) {
 			envToLookup = strings.TrimSpace(envToLookup)
-			if envToLookup != "" {
-				if env, isset := lookupEnv(SanitizeName(envToLookup)); isset {
-					rawEnv = env
-					break
-				}
+			if envToLookup == "" {
+				continue
+			}
+
+			name := SanitizeName(envToLookup)
+			if env, isset := lookupEnv(name); isset {
+				envName, rawEnv = name, env
+				break
 			}
 		}
-		// no environment variable is found, return
+
+		// no environment variable is found (or it is empty), return
 		if rawEnv == "" {
 			return false, nil
 		}
 
-		// convert the environment variable value to the field's type and set it
-		switch k := t.Kind(); k {
-		case reflect.Bool:
-			vv, err := strconv.ParseBool(rawEnv)
-			v.SetBool(vv)
-
-			return true, err
-		case reflect.Int:
-			vv, err := strconv.ParseInt(rawEnv, 10, 0)
-			v.SetInt(vv)
-
-			return true, err
-		case reflect.Int8:
-			vv, err := strconv.ParseInt(rawEnv, 10, 8)
-			v.SetInt(vv)
-
-			return true, err
-		case reflect.Int16:
-			vv, err := strconv.ParseInt(rawEnv, 10, 16)
-			v.SetInt(vv)
-
-			return true, err
-		case reflect.Int32:
-			vv, err := strconv.ParseInt(rawEnv, 10, 32)
-			v.SetInt(vv)
-
-			return true, err
-		case reflect.Int64:
-			vv, err := strconv.ParseInt(rawEnv, 10, 64)
-			v.SetInt(vv)
-
-			return true, err
-		case reflect.Uint:
-			vv, err := strconv.ParseUint(rawEnv, 10, 0)
-			v.SetUint(vv)
-
-			return true, err
-		case reflect.Uint8:
-			vv, err := strconv.ParseUint(rawEnv, 10, 8)
-			v.SetUint(vv)
-
-			return true, err
-		case reflect.Uint16:
-			vv, err := strconv.ParseUint(rawEnv, 10, 16)
-			v.SetUint(vv)
-
-			return true, err
-		case reflect.Uint32:
-			vv, err := strconv.ParseUint(rawEnv, 10, 32)
-			v.SetUint(vv)
-
-			return true, err
-		case reflect.Uint64:
-			vv, err := strconv.ParseUint(rawEnv, 10, 64)
-			v.SetUint(vv)
-
-			return true, err
-		case reflect.Float32:
-			vv, err := strconv.ParseFloat(rawEnv, 32)
-			v.SetFloat(vv)
-
-			return true, err
-		case reflect.Float64:
-			vv, err := strconv.ParseFloat(rawEnv, 64)
-			v.SetFloat(vv)
-
-			return true, err
-		case reflect.Complex64:
-			vv, err := strconv.ParseComplex(rawEnv, 64)
-			v.SetComplex(vv)
-
-			return true, err
-		case reflect.Complex128:
-			vv, err := strconv.ParseComplex(rawEnv, 128)
-			v.SetComplex(vv)
-
-			return true, err
-		case reflect.String:
-			v.SetString(rawEnv)
-
-			return true, nil
-		default:
-			return true, fmt.Errorf("unhandled type %s", k)
+		if err := setReflectValueFromString(v, rawEnv); err != nil {
+			return true, fmt.Errorf("unable to use environment variable %s: %w", envName, err)
 		}
+
+		return true, nil
 	}
+}
+
+// setReflectValueFromString converts raw to the type of v, and sets it.
+func setReflectValueFromString(v reflect.Value, raw string) error {
+	t := v.Type()
+
+	switch k := t.Kind(); k {
+	case reflect.Bool:
+		vv, err := strconv.ParseBool(raw)
+		if err != nil {
+			return err
+		}
+
+		v.SetBool(vv)
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		vv, err := strconv.ParseInt(raw, 10, t.Bits())
+		if err != nil {
+			return err
+		}
+
+		v.SetInt(vv)
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		vv, err := strconv.ParseUint(raw, 10, t.Bits())
+		if err != nil {
+			return err
+		}
+
+		v.SetUint(vv)
+	case reflect.Float32, reflect.Float64:
+		vv, err := strconv.ParseFloat(raw, t.Bits())
+		if err != nil {
+			return err
+		}
+
+		v.SetFloat(vv)
+	case reflect.Complex64, reflect.Complex128:
+		vv, err := strconv.ParseComplex(raw, t.Bits())
+		if err != nil {
+			return err
+		}
+
+		v.SetComplex(vv)
+	case reflect.String:
+		v.SetString(raw)
+	default:
+		return fmt.Errorf("unhandled type %s", k)
+	}
+
+	return nil
 }

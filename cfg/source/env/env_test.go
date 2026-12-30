@@ -210,12 +210,36 @@ func Test_Source(t *testing.T) {
 		}, gocmpopts.IgnoreUnexported(configWithEmbedded{}, foo1{}, foo2{})))
 	})
 
+	t.Run("invalid values", func(t *testing.T) {
+		for env, parser := range map[string]string{
+			"CUSTOMTESTENV_D_D1":  "strconv.ParseBool",
+			"CUSTOMTESTENV_D_D3":  "strconv.ParseInt",
+			"CUSTOMTESTENV_D_D8":  "strconv.ParseUint",
+			"CUSTOMTESTENV_D_D12": "strconv.ParseFloat",
+			"CUSTOMTESTENV_D_D14": "strconv.ParseComplex",
+		} {
+			t.Run(env, func(t *testing.T) {
+				t.Setenv(env, "foo")
+
+				err := Source[configWithEnv]("CUSTOMTESTENV")(t.Context(), new(configWithEnv))
+				test.Assert(t, err != nil && strings.Contains(err.Error(), "unable to use environment variable "+env+": "+parser))
+			})
+		}
+
+		t.Run("value out of range for the type", func(t *testing.T) {
+			t.Setenv("CUSTOMTESTENV_D_D3", "128")
+
+			err := Source[configWithEnv]("CUSTOMTESTENV")(t.Context(), new(configWithEnv))
+			test.Assert(t, err != nil && strings.Contains(err.Error(), "value out of range"))
+		})
+	})
+
 	t.Run("unhandled type", func(t *testing.T) {
 		t.Setenv("CUSTOMTESTENV_D_D2", "foo")
 		t.Setenv("CUSTOMTESTENV_E", "foo")
 
 		err := Source[configWithEnv]("CUSTOMTESTENV")(t.Context(), new(configWithEnv))
-		test.Assert(t, err != nil && strings.Contains(err.Error(), "strconv.ParseInt"))
-		test.Assert(t, err != nil && strings.Contains(err.Error(), "unhandled type map"))
+		test.Assert(t, err != nil && strings.Contains(err.Error(), "unable to use environment variable CUSTOMTESTENV_D_D2: strconv.ParseInt"))
+		test.Assert(t, err != nil && strings.Contains(err.Error(), "unable to use environment variable CUSTOMTESTENV_E: unhandled type map"))
 	})
 }
