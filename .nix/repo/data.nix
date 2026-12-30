@@ -1,4 +1,10 @@
-{lib, ...}: {
+{
+  lib,
+  pkgs,
+  ...
+}: {
+  dev.go.package = pkgs.go_1_27;
+
   ci.testers.go.enable = true;
   ci.linters = {
     commitlint.enable = true;
