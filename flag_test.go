@@ -16,17 +16,16 @@ func Test_NewFlag(t *testing.T) {
 
 	t.Run("ok", func(t *testing.T) {
 		test.Assert(t, NewFlag("long", "", nonNilValuer, "foo") != nil)
-		test.Assert(t, NewFlag("", "s", nonNilValuer, "foo") != nil)
 		test.Assert(t, NewFlag("long", "s", nonNilValuer, "foo") != nil)
 		test.Assert(t, NewFlag("long", "s", nonNilValuer, "") != nil)
 	})
 
 	t.Run("wrong setup", func(t *testing.T) {
-		t.Run("short and long names are unset", func(t *testing.T) {
+		t.Run("long name is unset", func(t *testing.T) {
 			test.Assert(check.Panics(t, func() {
-				NewFlag("", "", nonNilValuer, "")
+				NewFlag("", "s", nonNilValuer, "")
 			}, func(reason any) error {
-				if strings.Contains(reason.(string), "longName and/or shortName must be non-empty") {
+				if strings.Contains(reason.(string), "longName must be non-empty") {
 					return nil
 				}
 
@@ -38,7 +37,7 @@ func Test_NewFlag(t *testing.T) {
 			test.Assert(check.Panics(t, func() {
 				NewFlag("long", "notSoShort", nonNilValuer, "")
 			}, func(reason any) error {
-				if strings.Contains(reason.(string), "shortName must be one character long") {
+				if strings.Contains(reason.(string), "shortName must be at most one character long") {
 					return nil
 				}
 

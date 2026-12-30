@@ -17,18 +17,18 @@ type Flag interface {
 // NewFlag creates a new Flag instance.
 //
 //	longName is the long flag name, like --longname ; cannot be empty.
-//	shortName is the short flag name ; usually 1 character, like -s ; can be empty.
+//	shortName is the short flag name ; 1 character, like -s ; can be empty.
 //	valuer provide the way to set value to the destination.
 //	description is a short text explaining the flag ; can be empty.
 //
 // It panics if invalid inputs are provided.
 func NewFlag(longName, shortName string, valuer FlagValuer, description string) Flag {
-	if longName == "" && shortName == "" {
-		panic("longName and/or shortName must be non-empty")
+	if longName == "" {
+		panic("longName must be non-empty")
 	}
 
-	if shortName != "" && len(shortName) > 1 {
-		panic("shortName must be one character long")
+	if len(shortName) > 1 {
+		panic("shortName must be at most one character long")
 	}
 
 	if valuer == nil {
