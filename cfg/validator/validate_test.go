@@ -46,6 +46,17 @@ func Test_Validate(t *testing.T) {
 		test.Assert(t, errors.Is(Validate(&cfg), errInvalid))
 	})
 
+	t.Run("non-struct field Validate is called", func(t *testing.T) {
+		var cfg configWithNonStructValidate
+
+		err := Validate(&cfg)
+		test.Assert(t, errors.Is(err, errInvalid))
+		test.Assert(t, err.Error() == "Level: invalid")
+
+		cfg.Level = "info"
+		test.Assert(t, Validate(&cfg) == nil)
+	})
+
 	t.Run("deep nested field error includes full dotted path", func(t *testing.T) {
 		var cfg configWithDeepNestedValidate
 
@@ -94,6 +105,19 @@ type configOwnsValidation struct {
 
 func (*configOwnsValidation) Validate() error {
 	return nil // deliberately ignores Sub.B being empty
+}
+
+type levelWithValidate string
+
+func (level *levelWithValidate) Validate() error {
+	if *level == "" {
+		return errInvalid
+	}
+	return nil
+}
+
+type configWithNonStructValidate struct {
+	Level levelWithValidate
 }
 
 type configWithNilPtr struct {
