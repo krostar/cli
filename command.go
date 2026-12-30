@@ -32,7 +32,7 @@ type (
 	// CommandFlags allows a command to define command-line flags.
 	CommandFlags interface{ Flags() []Flag }
 
-	// CommandPersistentFlags allows a command to define flags that`
+	// CommandPersistentFlags allows a command to define flags that
 	// are inherited by all of its subcommands.
 	CommandPersistentFlags interface{ PersistentFlags() []Flag }
 
@@ -58,10 +58,14 @@ type (
 	}
 
 	// PersistentHook defines callbacks that are executed for a command and all of its subcommands.
+	// Before hooks are called from the root command down to the executed one,
+	// after hooks are called the other way around.
 	PersistentHook struct {
 		// BeforeFlagsDefinition is called before the command's flags are
 		// processed. This is a good place to set up dependencies or
 		// perform initialization that affects flag parsing.
+		// Unlike other hooks it is called once for the command that defines
+		// it, whatever the command that is executed.
 		BeforeFlagsDefinition HookFunc
 		// BeforeCommandExecution is called before the command's Execute
 		// method is invoked (but after flag parsing).

@@ -30,7 +30,7 @@ func NewBuiltinPointerFlag[T builtins](longName, shortName string, destination *
 					return nil, err
 				}
 
-				return &b, nil
+				return new(b), nil
 			},
 			func(t *T) string {
 				if t != nil {
@@ -45,6 +45,7 @@ func NewBuiltinPointerFlag[T builtins](longName, shortName string, destination *
 
 // NewBuiltinSliceFlag creates a Flag for slices of built-in types.
 // The flag value is expected to be a comma-separated list of values.
+// Providing the flag multiple times replaces the previous values.
 // See NewBuiltinFlag for more details.
 func NewBuiltinSliceFlag[T builtins](longName, shortName string, destination *[]T, description string) Flag {
 	return NewFlag(
