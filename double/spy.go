@@ -1,7 +1,10 @@
+// Package double provides test doubles of cli commands: fakes with a configurable
+// behavior, and spies that record how a mapper uses the commands of a CLI.
 package double
 
 import (
 	"container/list"
+	"slices"
 	"strings"
 	"sync"
 
@@ -119,18 +122,7 @@ func (spy *Spy) CountCommandMethodCalls(cmdPath []string, methodName string) uin
 }
 
 func (*Spy) cmdPathMatchTree(cmdPath []string, tree []*cli.CLI) bool {
-	if len(tree) != len(cmdPath) {
-		return false
-	}
-
-	match := true
-
-	for i, name := range cmdPath {
-		if tree[i].Name != name {
-			match = false
-			break
-		}
-	}
-
-	return match
+	return slices.EqualFunc(cmdPath, tree, func(name string, c *cli.CLI) bool {
+		return c.Name == name
+	})
 }

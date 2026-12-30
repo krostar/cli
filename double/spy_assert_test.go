@@ -75,7 +75,7 @@ func Test_Spy_AssertCommandMethodSequence(t *testing.T) {
 		spiedT := testdouble.NewSpy(testdouble.NewFake())
 		spy.AssertCommandMethodSequence(spiedT, []string{spiedCLI.Name}, "Description", "Usage", "Examples", "not-examples")
 		spiedT.ExpectTestToFail(t)
-		spiedT.ExpectLogsToContain(t, "expected command at position 3 for command test to be method not-examples but found Examples")
+		spiedT.ExpectLogsToContain(t, "expected method at position 3 for command test to be not-examples but found Examples")
 	})
 }
 
