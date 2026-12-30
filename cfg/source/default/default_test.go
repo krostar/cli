@@ -65,6 +65,14 @@ func Test_Source(t *testing.T) {
 		test.Assert(t, cfg.Sub == nil)
 	})
 
+	t.Run("cfg with non-struct fields implementing SetDefault", func(t *testing.T) {
+		var cfg configWithNonStructDefault
+
+		test.Require(t, Source[configWithNonStructDefault]()(t.Context(), &cfg) == nil)
+		test.Assert(t, cfg.Level == "info")
+		test.Assert(t, cfg.LevelPtr != nil && *cfg.LevelPtr == "info")
+	})
+
 	t.Run("parent SetDefault runs after field SetDefault and can override it", func(t *testing.T) {
 		var cfg configOverridesField
 
@@ -97,6 +105,17 @@ type subConfigWithDefault struct {
 
 func (cfg *subConfigWithDefault) SetDefault() {
 	cfg.B = "bar"
+}
+
+type levelWithDefault string
+
+func (level *levelWithDefault) SetDefault() {
+	*level = "info"
+}
+
+type configWithNonStructDefault struct {
+	Level    levelWithDefault
+	LevelPtr *levelWithDefault
 }
 
 type configWithDeepDefault struct {
