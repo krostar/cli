@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/krostar/test"
 	"github.com/krostar/test/check"
@@ -176,7 +177,58 @@ func Test_Source(t *testing.T) {
 		test.Assert(t, flagsPersistent[0].FromString("42") == nil)
 
 		err := src(ctx, new(configWithFlag))
-		test.Assert(t, err != nil && strings.Contains(err.Error(), "some values where not found, make sure flag values all points to config"))
+		test.Assert(t, err != nil && strings.Contains(err.Error(), "some values were not found, make sure the destinations of all flags point to the config"))
+	})
+
+	t.Run("dest is a struct", func(t *testing.T) {
+		type config struct {
+			// time.Time only has unexported fields, and shares its address with the first of them
+			At    time.Time
+			Other string
+		}
+
+		var cfgForFlags config
+
+		ctx := cli.NewCommandContext(t.Context())
+		cli.SetInitializedFlagsInContext(ctx, []cli.Flag{
+			cli.NewFlag("at", "", cli.NewStringerFlagValuer(&cfgForFlags.At, func(s string) (time.Time, error) {
+				return time.Parse(time.RFC3339, s)
+			}), ""),
+		}, nil)
+
+		flagsLocal, _ := cli.GetInitializedFlagsFromContext(ctx)
+		test.Require(t, len(flagsLocal) == 1)
+		test.Assert(t, flagsLocal[0].FromString("2026-01-02T03:04:05Z") == nil)
+
+		cfg := config{Other: "untouched"}
+		test.Require(t, Source(&cfgForFlags)(ctx, &cfg) == nil)
+		test.Assert(t, cfg.At.Equal(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)))
+		test.Assert(t, cfg.Other == "untouched")
+	})
+
+	t.Run("dest is an unexported field", func(t *testing.T) {
+		type config struct {
+			direct string
+			nested *struct{ value int }
+		}
+
+		cfgForFlags := config{nested: new(struct{ value int })}
+
+		ctx := cli.NewCommandContext(t.Context())
+		cli.SetInitializedFlagsInContext(ctx, []cli.Flag{
+			cli.NewBuiltinFlag("direct", "", &cfgForFlags.direct, ""),
+			cli.NewBuiltinFlag("value", "", &cfgForFlags.nested.value, ""),
+		}, nil)
+
+		flagsLocal, _ := cli.GetInitializedFlagsFromContext(ctx)
+		test.Require(t, len(flagsLocal) == 2)
+		test.Assert(t, flagsLocal[0].FromString("str") == nil)
+		test.Assert(t, flagsLocal[1].FromString("42") == nil)
+
+		var cfg config
+		test.Require(t, Source(&cfgForFlags)(ctx, &cfg) == nil)
+		test.Assert(t, cfg.direct == "str")
+		test.Assert(t, cfg.nested != nil && cfg.nested.value == 42)
 	})
 
 	t.Run("handling embedding results in cfg", func(t *testing.T) {
