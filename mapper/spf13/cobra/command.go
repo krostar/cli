@@ -40,7 +40,7 @@ func buildCobraCommandFromCLIRecursively(ctx context.Context, c *cli.CLI) (*cobr
 func buildCobraCommandFromCLICommand(ctx context.Context, commandName string, cliCommand cli.Command) (*cobra.Command, error) {
 	var commandExample string
 	if examples := mapper.Examples(cliCommand); len(examples) > 0 {
-		commandExample = "  " + strings.Join(mapper.Examples(cliCommand), "\n  ")
+		commandExample = "  " + strings.Join(examples, "\n  ")
 	}
 
 	cobraCommand := &cobra.Command{
@@ -92,11 +92,17 @@ func getCommandArguments(command *cobra.Command, args []string) ([]string, []str
 // cobraHandlerFromCLIHandler adapts a `cli.Command`'s `Execute` method to the `cobra.Command`'s `RunE` function signature.
 // It handles the argument splitting and calls the `Execute` method with the appropriate context and arguments.
 // It also handles the `ShowHelpError`, displaying the command's usage if required.
+//
+// When `Execute` fails, cobra does not run the post-run hooks: they are called from here,
+// as hooks defined after the command execution are called whatever its outcome.
 func cobraHandlerFromCLIHandler(ctx context.Context, cmd cli.Command) func(*cobra.Command, []string) error {
 	return func(c *cobra.Command, args []string) error {
 		args, dashedArgs := getCommandArguments(c, args)
 
 		err := cmd.Execute(ctx, args, dashedArgs)
+		if err == nil {
+			return nil
+		}
 
 		if showHelpErr, ok := errors.AsType[cli.ShowHelpError](err); ok {
 			if showHelpErr.ShowHelp() {
@@ -104,7 +110,7 @@ func cobraHandlerFromCLIHandler(ctx context.Context, cmd cli.Command) func(*cobr
 			}
 		}
 
-		return err
+		return errors.Join(err, c.PostRunE(c, args), c.PersistentPostRunE(c, args))
 	}
 }
 

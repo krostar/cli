@@ -17,7 +17,7 @@ import (
 // - CLI name resolution and preservation
 // - Error handling and propagation (including custom exit statuses and help requests)
 // - Flag parsing and inheritance across command hierarchies
-// - Hook execution order (persistent and command-specific hooks)
+// - Hook execution order (persistent and command-specific hooks), including when execution fails
 // - Command structure navigation and execution
 // - Context propagation through the command chain
 //
@@ -281,6 +281,54 @@ func AssertImplementation(t *testing.T, executeFunc func(*testing.T, []string, *
 			"nested:BeforeCommandExecution",
 			"nested:AfterCommandExecution",
 			"sub:PersistentAfterCommandExecution",
+			"root:PersistentAfterCommandExecution",
+		}
+
+		test.Assert(
+			t, slices.Equal(hookCallOrder, expectedOrder),
+			"Hook execution order incorrect:\nExpected: %v\nActual: %v",
+			expectedOrder, hookCallOrder,
+		)
+	})
+
+	t.Run("hooks defined after command execution are called when execution fails", func(t *testing.T) {
+		var hookCallOrder []string
+
+		errExecute, errHook := errors.New("execute failed"), errors.New("hook failed")
+
+		rootCmd := double.NewFake(
+			double.FakeWithPersistentHook(func() *cli.PersistentHook {
+				return &cli.PersistentHook{
+					AfterCommandExecution: func(context.Context) error {
+						hookCallOrder = append(hookCallOrder, "root:PersistentAfterCommandExecution")
+						return nil
+					},
+				}
+			}),
+		)
+
+		subCmd := double.NewFake(
+			double.FakeWithExecute(func(context.Context, []string, []string) error {
+				hookCallOrder = append(hookCallOrder, "sub:Execute")
+				return errExecute
+			}),
+			double.FakeWithHook(func() *cli.Hook {
+				return &cli.Hook{
+					AfterCommandExecution: func(context.Context) error {
+						hookCallOrder = append(hookCallOrder, "sub:AfterCommandExecution")
+						return errHook
+					},
+				}
+			}),
+		)
+
+		err := executeFunc(t, []string{"app", "sub"}, cli.New(rootCmd).AddCommand("sub", subCmd))
+		test.Assert(t, errors.Is(err, errExecute), "%v", err)
+		test.Assert(t, errors.Is(err, errHook), "%v", err)
+
+		expectedOrder := []string{
+			"sub:Execute",
+			"sub:AfterCommandExecution",
 			"root:PersistentAfterCommandExecution",
 		}
 
