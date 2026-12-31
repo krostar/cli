@@ -22,14 +22,16 @@ import (
 // the field Server.Port is set from APP_SERVER_PORT. Names are sanitized with SanitizeName.
 //
 // The `env` struct tag customizes this behavior:
-//   - `env:"A,B"` adds environment variable names to look up, comma separated. They are used as
-//     they are (without prefix), and have priority over the derived name.
+//   - `env:"A,B"` adds environment variable names to look up, comma separated. They are used
+//     without prefix (but are sanitized with SanitizeName too), and have priority over the derived name.
 //   - `env:"-"` ignores the field.
-//   - `env:"^"` on an embedded struct uses the names of the parent for its fields, instead of
-//     nesting them under the name of the embedded type.
+//   - `env:"^"` on an embedded struct (or pointer to struct) uses the names of the parent for its
+//     fields, instead of nesting them under the name of the embedded type.
 //
 // Booleans, strings, integers, floats, complex numbers, and pointers to them are handled;
-// finding a variable for a field of another type is an error. Unexported fields are ignored.
+// finding a variable for a field of another type is an error. Types are handled through their
+// kind: a time.Duration is an integer, which expects nanoseconds and not "5s".
+// Unexported fields are ignored.
 // An empty environment variable is handled as if it was not set, and a nil pointer is only
 // allocated when a variable is found for it.
 func Source[T any](envPrefix string) clicfg.SourceFunc[T] {
@@ -88,7 +90,11 @@ func recursivelyWalkThroughReflectValue(lookupEnv func(string) (string, bool), v
 			}
 
 			newEnvPrefix := envPrefix + "_" + strings.ToUpper(tfield.Name)
-			if embeddedStruct && tag == "^" {
+
+			// unlike for unexported fields above, pointers to struct are handled here: they can
+			// be set as long as they are exported
+			embeddedStructPointer := tfield.Anonymous && tfield.Type.Kind() == reflect.Pointer && tfield.Type.Elem().Kind() == reflect.Struct
+			if (embeddedStruct || embeddedStructPointer) && tag == "^" {
 				newEnvPrefix = envPrefix
 			}
 
@@ -113,7 +119,8 @@ func recursivelyWalkThroughReflectValue(lookupEnv func(string) (string, bool), v
 			}
 
 			name := SanitizeName(envToLookup)
-			if env, isset := lookupEnv(name); isset {
+			// an empty environment variable is handled as if it was not set
+			if env, _ := lookupEnv(name); env != "" {
 				envName, rawEnv = name, env
 				break
 			}

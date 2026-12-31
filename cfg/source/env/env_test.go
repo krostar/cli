@@ -210,6 +210,39 @@ func Test_Source(t *testing.T) {
 		}, gocmpopts.IgnoreUnexported(configWithEmbedded{}, foo1{}, foo2{})))
 	})
 
+	t.Run("embedded pointer using the names of the parent", func(t *testing.T) {
+		t.Setenv("CUSTOMTESTENV_WORLD", "value")
+
+		type Bar struct {
+			World string
+		}
+
+		type configWithEmbeddedPointer struct {
+			*Bar `env:"^"`
+		}
+
+		var cfg configWithEmbeddedPointer
+
+		err := Source[configWithEmbeddedPointer]("CUSTOMTESTENV")(t.Context(), &cfg)
+		test.Require(t, err == nil, err)
+		test.Assert(t, cfg.Bar != nil && cfg.World == "value")
+	})
+
+	t.Run("empty variable does not hide the next ones", func(t *testing.T) {
+		t.Setenv("CUSTOMTESTENV_EMPTY", "")
+		t.Setenv("CUSTOMTESTENV_FOO", "value")
+
+		type configWithTag struct {
+			Foo string `env:"CUSTOMTESTENV_EMPTY"`
+		}
+
+		var cfg configWithTag
+
+		err := Source[configWithTag]("CUSTOMTESTENV")(t.Context(), &cfg)
+		test.Require(t, err == nil, err)
+		test.Assert(t, cfg.Foo == "value")
+	})
+
 	t.Run("invalid values", func(t *testing.T) {
 		for env, parser := range map[string]string{
 			"CUSTOMTESTENV_D_D1":  "strconv.ParseBool",
