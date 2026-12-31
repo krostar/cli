@@ -10,7 +10,8 @@ import (
 // Validate walks cfg and calls Validate() on the config and on any exported field
 // (whatever its type) that implements it.
 // When a type implements Validate(), its sub-fields are not visited, the type
-// is responsible for validating them.
+// is responsible for validating them. It includes a struct that gets the method from
+// a type it embeds: its other fields are not visited.
 // Nil pointers are skipped; elements of slices, arrays and maps, and values of
 // interfaces, are not visited.
 // Errors are annotated with the dot-separated field path, e.g. "Sub.Field: invalid".

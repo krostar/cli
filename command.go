@@ -8,9 +8,10 @@ type (
 		Execute(ctx context.Context, args, dashedArgs []string) error
 	}
 
-	// CommandContext allows commands to customize the context passed to
-	// their subcommands. This is useful for propagating configuration,
-	// dependencies, or other context-specific data down the command tree.
+	// CommandContext allows commands to customize their context, which is
+	// also the one their subcommands inherit from. This is useful for propagating
+	// configuration, dependencies, or other context-specific data down the command tree.
+	// It is called for every command when the CLI is built, whatever the command executed.
 	CommandContext interface {
 		Context(ctx context.Context) context.Context
 	}
@@ -30,6 +31,7 @@ type (
 	CommandUsage interface{ Usage() string }
 
 	// CommandFlags allows a command to define command-line flags.
+	// Names must be unique among the flags returned: building a CLI with a name returned twice panics.
 	CommandFlags interface{ Flags() []Flag }
 
 	// CommandPersistentFlags allows a command to define flags that

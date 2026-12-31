@@ -6,9 +6,9 @@ type Flag interface {
 	// FlagValuer defines methods to get and set flag's value.
 	FlagValuer
 
-	// LongName returns the long name of the flag (e.g., "--verbose").
+	// LongName returns the long name of the flag, without dashes (e.g., "verbose" for --verbose).
 	LongName() string
-	// ShortName returns the short name of the flag (e.g., "-v"). May be empty.
+	// ShortName returns the short name of the flag, without dash (e.g., "v" for -v). May be empty.
 	ShortName() string
 	// Description returns a description of the flag's purpose.
 	Description() string

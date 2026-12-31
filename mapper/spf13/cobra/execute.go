@@ -19,6 +19,8 @@ import (
 // Note: Unless the CLI already has a name, the first argument in args (if present)
 // is used as the CLI name and removed from the argument list passed to the actual
 // command. This is what is expected when os.Args is provided.
+// As the name is set on the provided CLI, executing it a second time requires
+// arguments without the name.
 func Execute(ctx context.Context, args []string, c *cli.CLI, opts ...Option) error {
 	// set CLI name from the first argument (typically the binary name)
 	// and remove it from the arguments passed to the command

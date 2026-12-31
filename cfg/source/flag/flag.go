@@ -27,6 +27,10 @@ import (
 // untouched. The destination of every flag that is set must be reachable from flagDest
 // (as a field, possibly nested or behind pointers), otherwise an error is returned.
 //
+// A command only knows the flags it defines (Flags and PersistentFlags): persistent flags defined
+// by a parent command are not applied by the source of its subcommands, the parent is
+// responsible for loading them (from its PersistentHook for example).
+//
 // The returned SourceFunc can be used in a BeforeCommandExecutionHook to load configuration
 // from command-line flags. It should typically be the last source in the hook to ensure
 // flag values take precedence over other configuration sources.

@@ -1,14 +1,15 @@
 package cli
 
 // ShowHelpError is an interface that allows commands to signal whether
-// the help message should be displayed along with the error.
+// the usage of the command (how to call it, and its flags) should be
+// displayed along with the error.
 type ShowHelpError interface {
 	error
 	ShowHelp() bool
 }
 
 // NewErrorWithHelp creates a new error that implements the ShowHelpError
-// interface, indicating that the help message should be shown.
+// interface, indicating that the usage of the command should be shown.
 func NewErrorWithHelp(err error) error {
 	return &showHelpError{err: err}
 }

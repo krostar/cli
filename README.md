@@ -149,7 +149,7 @@ Errors can be wrapped to change this behavior:
 ```go
 func (myCommand) Execute(ctx context.Context, args []string, dashedArgs []string) error {
     if len(args) == 0 {
-        // also displays the help of the command
+        // also displays the usage of the command
         return cli.NewErrorWithHelp(errors.New("at least one argument is required"))
     }
 
@@ -239,6 +239,11 @@ func (cmd *MyCommand) Flags() []cli.Flag {
     }
 }
 
+// The file is the one set by the sources applied before the file source
+func getConfigFile(cfg Config) string { return cfg.ConfigFile }
+
+func unmarshalYAML(reader io.Reader, cfg *Config) error { return yaml.NewDecoder(reader).Decode(cfg) }
+
 // Use hooks to load configuration in order of precedence
 func (cmd *MyCommand) Hook() *cli.Hook {
     return &cli.Hook{
@@ -246,7 +251,7 @@ func (cmd *MyCommand) Hook() *cli.Hook {
             &cmd.config,
             // Sources are applied in order, with later sources taking precedence
             sourcedefault.Source[Config](),                               // 1. Defaults
-            sourcefile.Source(cmd.configFilePath, unmarshalYAML, true),   // 2. Config file (if it exists)
+            sourcefile.Source(getConfigFile, unmarshalYAML, true),        // 2. Config file (if it exists)
             sourceenv.Source[Config]("APP"),                              // 3. Environment variables
             sourceflag.Source(&cmd.config),                               // 4. Command-line flags
         ),
@@ -255,7 +260,7 @@ func (cmd *MyCommand) Hook() *cli.Hook {
 ```
 
 Environment variable names are derived from the prefix and the field names (`APP_SERVER_PORT`, `APP_LOGLEVEL`, ...);
-the `env` tag adds names to look up first, as they are written.
+the `env` tag adds names to look up first, without the prefix.
 See the documentation of each source for details.
 
 ## Dependency Injection
