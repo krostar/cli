@@ -341,6 +341,58 @@ func AssertImplementation(t *testing.T, executeFunc func(*testing.T, []string, *
 		)
 	})
 
+	t.Run("hooks defined after command execution are called when another one fails", func(t *testing.T) {
+		var hookCallOrder []string
+
+		errHook, errPersistentHook := errors.New("hook failed"), errors.New("persistent hook failed")
+
+		rootCmd := double.NewFake(
+			double.FakeWithPersistentHook(func() *cli.PersistentHook {
+				return &cli.PersistentHook{
+					AfterCommandExecution: func(context.Context) error {
+						hookCallOrder = append(hookCallOrder, "root:PersistentAfterCommandExecution")
+						return nil
+					},
+				}
+			}),
+		)
+
+		subCmd := double.NewFake(
+			double.FakeWithHook(func() *cli.Hook {
+				return &cli.Hook{
+					AfterCommandExecution: func(context.Context) error {
+						hookCallOrder = append(hookCallOrder, "sub:AfterCommandExecution")
+						return errHook
+					},
+				}
+			}),
+			double.FakeWithPersistentHook(func() *cli.PersistentHook {
+				return &cli.PersistentHook{
+					AfterCommandExecution: func(context.Context) error {
+						hookCallOrder = append(hookCallOrder, "sub:PersistentAfterCommandExecution")
+						return errPersistentHook
+					},
+				}
+			}),
+		)
+
+		err := executeFunc(t, []string{"app", "sub"}, cli.New(rootCmd).AddCommand("sub", subCmd))
+		test.Assert(t, errors.Is(err, errHook), "%v", err)
+		test.Assert(t, errors.Is(err, errPersistentHook), "%v", err)
+
+		expectedOrder := []string{
+			"sub:AfterCommandExecution",
+			"sub:PersistentAfterCommandExecution",
+			"root:PersistentAfterCommandExecution",
+		}
+
+		test.Assert(
+			t, slices.Equal(hookCallOrder, expectedOrder),
+			"Hook execution order incorrect:\nExpected: %v\nActual: %v",
+			expectedOrder, hookCallOrder,
+		)
+	})
+
 	t.Run("command structure and execution", func(t *testing.T) {
 		t.Run("correctly executes subcommand", func(t *testing.T) {
 			spy, spied := double.SpyCLI(

@@ -43,12 +43,14 @@ func buildCobraCommandFromCLICommand(ctx context.Context, commandName string, cl
 		commandExample = "  " + strings.Join(examples, "\n  ")
 	}
 
+	hook := mapper.Hook(cliCommand)
+
 	cobraCommand := &cobra.Command{
 		Use:     commandName + " " + mapper.Usage(cliCommand),
 		Short:   mapper.ShortDescription(cliCommand),
 		Long:    mapper.Description(cliCommand),
 		Example: commandExample,
-		RunE:    cobraHandlerFromCLIHandler(ctx, cliCommand),
+		RunE:    cobraHandlerFromCLIHandler(ctx, cliCommand, hook),
 		CompletionOptions: cobra.CompletionOptions{
 			DisableDefaultCmd:   true,
 			DisableNoDescFlag:   true,
@@ -60,7 +62,7 @@ func buildCobraCommandFromCLICommand(ctx context.Context, commandName string, cl
 		DisableFlagsInUseLine: true,
 	}
 
-	if err := setCobraHooksFromCLIHooks(ctx, cobraCommand, mapper.Hook(cliCommand), mapper.PersistentHook(cliCommand)); err != nil {
+	if err := setCobraHooksFromCLIHooks(ctx, cobraCommand, hook, mapper.PersistentHook(cliCommand)); err != nil {
 		return nil, err
 	}
 
@@ -93,16 +95,14 @@ func getCommandArguments(command *cobra.Command, args []string) ([]string, []str
 // It handles the argument splitting and calls the `Execute` method with the appropriate context and arguments.
 // It also handles the `ShowHelpError`, displaying the command's usage if required.
 //
-// When `Execute` fails, cobra does not run the post-run hooks: they are called from here,
-// as hooks defined after the command execution are called whatever its outcome.
-func cobraHandlerFromCLIHandler(ctx context.Context, cmd cli.Command) func(*cobra.Command, []string) error {
+// Hooks defined after the command execution are called whatever its outcome, which cobra
+// does not do: it stops at the first error. The hook of the command is called from here, and
+// so are the persistent ones when the command or its hook failed.
+func cobraHandlerFromCLIHandler(ctx context.Context, cmd cli.Command, hook *cli.Hook) func(*cobra.Command, []string) error {
 	return func(c *cobra.Command, args []string) error {
 		args, dashedArgs := getCommandArguments(c, args)
 
 		err := cmd.Execute(ctx, args, dashedArgs)
-		if err == nil {
-			return nil
-		}
 
 		if showHelpErr, ok := errors.AsType[cli.ShowHelpError](err); ok {
 			if showHelpErr.ShowHelp() {
@@ -110,7 +110,15 @@ func cobraHandlerFromCLIHandler(ctx context.Context, cmd cli.Command) func(*cobr
 			}
 		}
 
-		return errors.Join(err, c.PostRunE(c, args), c.PersistentPostRunE(c, args))
+		if hookErr := hook.AfterCommandExecution(ctx); hookErr != nil {
+			err = errors.Join(err, hookErr)
+		}
+
+		if err != nil {
+			return errors.Join(err, c.PersistentPostRunE(c, args))
+		}
+
+		return nil
 	}
 }
 
@@ -133,21 +141,20 @@ func setCobraHooksFromCLIHooks(ctx context.Context, c *cobra.Command, hook *cli.
 	}
 
 	c.PersistentPostRunE = func(c *cobra.Command, args []string) error {
-		if err := persistentHook.AfterCommandExecution(ctx); err != nil {
-			return err
-		}
+		err := persistentHook.AfterCommandExecution(ctx)
 
+		// the hooks of the parents are called even if this one failed
 		if parent := c.Parent(); parent != nil && parent.PersistentPostRunE != nil {
-			if err := parent.PersistentPostRunE(parent, args); err != nil {
-				return err
+			if parentErr := parent.PersistentPostRunE(parent, args); parentErr != nil {
+				err = errors.Join(err, parentErr)
 			}
 		}
 
-		return nil
+		return err
 	}
 
+	// the hook defined after the command execution is called by the handler of the command
 	c.PreRunE = func(*cobra.Command, []string) error { return hook.BeforeCommandExecution(ctx) }
-	c.PostRunE = func(*cobra.Command, []string) error { return hook.AfterCommandExecution(ctx) }
 
 	return nil
 }
