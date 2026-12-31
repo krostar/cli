@@ -11,9 +11,10 @@ import (
 
 func Test_setCobraFlagsFromCLIFlags(t *testing.T) {
 	var (
-		s string
-		i int
-		b bool
+		s  string
+		i  int
+		b  bool
+		pb *bool
 	)
 
 	flagSet := pflag.NewFlagSet("test", pflag.ExitOnError)
@@ -21,6 +22,7 @@ func Test_setCobraFlagsFromCLIFlags(t *testing.T) {
 		cli.NewBuiltinFlag("string-flag", "s", &s, "Test string flag description"),
 		cli.NewBuiltinFlag("int-flag", "", &i, "Test int flag description"),
 		cli.NewBuiltinFlag("bool-flag", "b", &b, "Test bool flag description"),
+		cli.NewBuiltinPointerFlag("pointer-bool-flag", "", &pb, "Test pointer bool flag description"),
 	})
 
 	{ // s
@@ -48,5 +50,14 @@ func Test_setCobraFlagsFromCLIFlags(t *testing.T) {
 		test.Assert(t, f.Usage == "Test bool flag description", "Bool flag should have correct usage")
 		test.Assert(t, f.Value.Set("true") == nil, "Bool flag should be settable")
 		test.Assert(t, b, "Bool flag should set the variable correctly")
+		test.Assert(t, f.NoOptDefVal == "true", "Bool flag should not need a value")
+	}
+
+	{ // pb
+		f := flagSet.Lookup("pointer-bool-flag")
+		test.Assert(t, f != nil, "Pointer bool flag should be registered")
+		test.Assert(t, f.NoOptDefVal == "true", "Pointer bool flag should not need a value")
+		test.Assert(t, f.Value.Set("true") == nil, "Pointer bool flag should be settable")
+		test.Assert(t, pb != nil && *pb, "Pointer bool flag should set the variable correctly")
 	}
 }

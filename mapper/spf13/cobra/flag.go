@@ -10,7 +10,8 @@ import (
 func setCobraFlagsFromCLIFlags(set *pflag.FlagSet, flags []cli.Flag) {
 	for _, flag := range flags {
 		fset := set.VarPF(&flagValuer{flag}, flag.LongName(), flag.ShortName(), flag.Description())
-		if _, isBool := flag.Destination().(*bool); isBool {
+		switch flag.Destination().(type) {
+		case *bool, **bool:
 			fset.NoOptDefVal = "true"
 		}
 	}
