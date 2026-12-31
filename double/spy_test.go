@@ -45,6 +45,32 @@ func Test_SpyCLI(t *testing.T) {
 		test.Assert(t, spy.CountCommandMethodCalls([]string{spiedCLI.Name}, "Description") == 1)
 		test.Assert(t, spy.CountCommandMethodCalls([]string{spiedCLI.Name}, "Usage") == 1)
 	})
+
+	t.Run("records are attributed to the command that was called", func(t *testing.T) {
+		newCommand := func() cli.Command { return NewFake(FakeWithDescription(func() string { return "" })) }
+
+		// the tree needs to be deep for commands to share the same underlying array for their path
+		path := []string{"a", "b", "c", "d", "e"}
+
+		leaves := cli.New(newCommand()).AddCommand("f1", newCommand()).AddCommand("f2", newCommand())
+		for _, name := range slices.Backward(path) {
+			leaves = cli.New(newCommand()).Mount(name, leaves)
+		}
+
+		spy, spiedCLI := SpyCLI(leaves)
+
+		parent := spiedCLI
+		for range path {
+			parent = parent.SubCommands[0]
+		}
+
+		for _, c := range parent.SubCommands {
+			c.Command.(cli.CommandDescription).Description()
+		}
+
+		test.Assert(t, spy.CountCommandMethodCalls(slices.Concat([]string{spiedCLI.Name}, path, []string{"f1"}), "Description") == 1)
+		test.Assert(t, spy.CountCommandMethodCalls(slices.Concat([]string{spiedCLI.Name}, path, []string{"f2"}), "Description") == 1)
+	})
 }
 
 func Test_Spy_ForEachCommandRecords(t *testing.T) {

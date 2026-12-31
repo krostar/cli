@@ -36,7 +36,8 @@ func wrapCLIWithSpy(spy *Spy, tree []*cli.CLI, c *cli.CLI) *cli.CLI {
 				spy.m.Lock()
 				defer spy.m.Unlock()
 
-				spy.commands[spy.records.PushBack(record)] = append(tree, spied)
+				// tree is shared with the other commands: appending to it could write in their path
+				spy.commands[spy.records.PushBack(record)] = slices.Concat(tree, []*cli.CLI{spied})
 			},
 		})
 	}
@@ -44,7 +45,7 @@ func wrapCLIWithSpy(spy *Spy, tree []*cli.CLI, c *cli.CLI) *cli.CLI {
 	if len(c.SubCommands) > 0 {
 		spied.SubCommands = make([]*cli.CLI, len(c.SubCommands))
 		for i, sub := range c.SubCommands {
-			spied.SubCommands[i] = wrapCLIWithSpy(spy, append(tree, spied), sub)
+			spied.SubCommands[i] = wrapCLIWithSpy(spy, slices.Concat(tree, []*cli.CLI{spied}), sub)
 		}
 	}
 
